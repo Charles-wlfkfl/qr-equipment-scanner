@@ -37,6 +37,7 @@ button {
 button:disabled { opacity: 0.5; }
 #stop, #reset { background: #64748b; }
 #copy { background: #2563eb; }
+#finish { background: #176b54; }
 #reader { width: 100%; margin-top: 12px; }
 #status {
   padding: 14px;
@@ -73,7 +74,14 @@ textarea {
 <textarea id="list" rows="3" readonly
 placeholder="인식된 장비번호"></textarea>
 
-<button id="copy" disabled>인식 장비 목록 복사</button>
+<button id="finish" disabled>
+스캔 완료 · 장비관리로 이동
+</button>
+
+<button id="copy" disabled>
+인식 장비 목록 복사
+</button>
+
 <button id="reset">인식 목록 초기화</button>
 
 </main>
@@ -81,12 +89,22 @@ placeholder="인식된 장비번호"></textarea>
 <script>
 const $ = id => document.getElementById(id);
 const scanned = new Set();
+
+const WEB_APP =
+"https://script.google.com/macros/s/AKfycbwl7QmwK2zX_4cVe428MJLlnyukYO2lZYC7Jkw6H-En61vWrag-C4QiKOb0D6AFQS1-3A/exec";
+
 let scanner = null;
+let starting = false;
+let stopping = false;
+let finishing = false;
 
 function renderList() {
   $("count").textContent = scanned.size;
   $("list").value = Array.from(scanned).join(", ");
   $("copy").disabled = scanned.size === 0;
+  $("finish").disabled =
+    scanned.size === 0 || starting || stopping || finishing;
+
   $("history").textContent = "";
 
   for (const id of scanned) {
@@ -97,6 +115,8 @@ function renderList() {
 }
 
 function onScan(text) {
+  if (finishing) return;
+
   let id;
 
   try {
@@ -126,7 +146,11 @@ function onScan(text) {
 }
 
 $("start").onclick = async () => {
+  if (starting || stopping || finishing) return;
+
+  starting = true;
   $("start").disabled = true;
+  renderList();
 
   try {
     if (typeof Html5Qrcode === "undefined") {
@@ -150,12 +174,20 @@ $("start").onclick = async () => {
 
   } catch (e) {
     $("status").textContent = "카메라 오류: " + e;
+    scanner = null;
     $("start").disabled = false;
+  } finally {
+    starting = false;
+    renderList();
   }
 };
 
 $("stop").onclick = async () => {
+  if (!scanner || starting || stopping || finishing) return;
+
+  stopping = true;
   $("stop").disabled = true;
+  renderList();
 
   try {
     await scanner.stop();
@@ -168,7 +200,29 @@ $("stop").onclick = async () => {
   } catch (e) {
     $("status").textContent = "종료 오류: " + e;
     $("stop").disabled = false;
+  } finally {
+    stopping = false;
+    renderList();
   }
+};
+
+$("finish").onclick = () => {
+  if (!scanned.size || starting || stopping || finishing) return;
+
+  finishing = true;
+  renderList();
+
+  const ids = Array.from(scanned);
+
+  $("status").textContent =
+    ids.length + "대 장비관리 화면으로 전달 중...";
+
+  const url = new URL(WEB_APP);
+
+  url.searchParams.set("mode", "batch");
+  url.searchParams.set("ids", ids.join(","));
+
+  window.location.assign(url.toString());
 };
 
 $("copy").onclick = async () => {
@@ -186,14 +240,20 @@ $("copy").onclick = async () => {
     $("list").focus();
     $("list").select();
     $("list").setSelectionRange(0, $("list").value.length);
-    $("status").textContent = "선택된 장비번호를 직접 복사해 주세요.";
+
+    $("status").textContent =
+      "선택된 장비번호를 직접 복사해 주세요.";
   }
 };
 
 $("reset").onclick = () => {
+  if (finishing) return;
+
   scanned.clear();
   renderList();
-  $("status").textContent = "인식 목록이 초기화되었습니다.";
+
+  $("status").textContent =
+    "인식 목록이 초기화되었습니다.";
 };
 
 renderList();

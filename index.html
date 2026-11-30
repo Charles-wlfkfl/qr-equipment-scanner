@@ -96,7 +96,7 @@ function onScan(text) {
   if (scanned.has(id)) return;
 
   scanned.add(id);
-  window.parent.postMessage({ type: "QR_SCAN_LIST", ids: Array.from(scanned) }, "*");
+  if (window.opener && !window.opener.closed) window.opener.postMessage({ type: "QR_SCAN_LIST", ids: Array.from(scanned) }, "*");
   $("count").textContent = scanned.size;
   $("status").textContent = id + " 인식 성공!";
 
@@ -153,7 +153,7 @@ $("stop").onclick = async () => {
 
 $("reset").onclick = () => {
   scanned.clear();
-  window.parent.postMessage({ type: "QR_SCAN_LIST", ids: Array.from(scanned) }, "*");
+ if (window.opener && !window.opener.closed) window.opener.postMessage({ type: "QR_SCAN_LIST", ids: Array.from(scanned) }, "*");
   $("history").textContent = "";
   $("count").textContent = "0";
   $("status").textContent = "인식 목록이 초기화되었습니다.";

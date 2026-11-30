@@ -35,11 +35,9 @@ button {
   font-weight: bold;
 }
 button:disabled { opacity: 0.5; }
-#stop { background: #64748b; }
-#reader {
-  width: 100%;
-  margin-top: 12px;
-}
+#stop, #reset { background: #64748b; }
+#copy { background: #2563eb; }
+#reader { width: 100%; margin-top: 12px; }
 #status {
   padding: 14px;
   background: #edf5f1;
@@ -49,13 +47,19 @@ li {
   padding: 12px;
   border-bottom: 1px solid #ddd;
 }
+textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #aaa;
+  border-radius: 8px;
+  font-size: 16px;
+}
 </style>
 </head>
 <body>
 <main>
-<small>측정장비 관리시스템</small>
+<small>산업위생국 측정장비 관리시스템</small>
 <h1>QR 연속 스캐너</h1>
-<p>카메라 작동 시험용</p>
 
 <button id="start">카메라 시작</button>
 <button id="stop" disabled>카메라 종료</button>
@@ -66,13 +70,31 @@ li {
 <h2>인식 완료: <span id="count">0</span>대</h2>
 <ol id="history"></ol>
 
+<textarea id="list" rows="3" readonly
+placeholder="인식된 장비번호"></textarea>
+
+<button id="copy" disabled>인식 장비 목록 복사</button>
 <button id="reset">인식 목록 초기화</button>
+
 </main>
 
 <script>
 const $ = id => document.getElementById(id);
 const scanned = new Set();
 let scanner = null;
+
+function renderList() {
+  $("count").textContent = scanned.size;
+  $("list").value = Array.from(scanned).join(", ");
+  $("copy").disabled = scanned.size === 0;
+  $("history").textContent = "";
+
+  for (const id of scanned) {
+    const li = document.createElement("li");
+    li.textContent = id + " - 인식 완료";
+    $("history").appendChild(li);
+  }
+}
 
 function onScan(text) {
   let id;
@@ -96,13 +118,9 @@ function onScan(text) {
   if (scanned.has(id)) return;
 
   scanned.add(id);
-  if (window.opener && !window.opener.closed) window.opener.postMessage({ type: "QR_SCAN_LIST", ids: Array.from(scanned) }, "*");
-  $("count").textContent = scanned.size;
-  $("status").textContent = id + " 인식 성공!";
+  renderList();
 
-  const li = document.createElement("li");
-  li.textContent = id + " - 인식 완료";
-  $("history").prepend(li);
+  $("status").textContent = id + " 인식 성공!";
 
   if (navigator.vibrate) navigator.vibrate(150);
 }
@@ -112,7 +130,7 @@ $("start").onclick = async () => {
 
   try {
     if (typeof Html5Qrcode === "undefined") {
-      throw new Error("QR 라이브러리를 불러오지 못했습니다.");
+      throw new Error("QR 라이브러리 로딩 실패");
     }
 
     scanner = new Html5Qrcode("reader");
@@ -143,21 +161,42 @@ $("stop").onclick = async () => {
     await scanner.stop();
     scanner.clear();
     scanner = null;
+
     $("start").disabled = false;
     $("status").textContent = "카메라가 종료되었습니다.";
+
   } catch (e) {
     $("status").textContent = "종료 오류: " + e;
     $("stop").disabled = false;
   }
 };
 
+$("copy").onclick = async () => {
+  if (!scanned.size) return;
+
+  try {
+    await navigator.clipboard.writeText(
+      Array.from(scanned).join(", ")
+    );
+
+    $("status").textContent =
+      scanned.size + "대 복사 완료! 장비관리 화면에 붙여넣으세요.";
+
+  } catch (e) {
+    $("list").focus();
+    $("list").select();
+    $("list").setSelectionRange(0, $("list").value.length);
+    $("status").textContent = "선택된 장비번호를 직접 복사해 주세요.";
+  }
+};
+
 $("reset").onclick = () => {
   scanned.clear();
- if (window.opener && !window.opener.closed) window.opener.postMessage({ type: "QR_SCAN_LIST", ids: Array.from(scanned) }, "*");
-  $("history").textContent = "";
-  $("count").textContent = "0";
+  renderList();
   $("status").textContent = "인식 목록이 초기화되었습니다.";
 };
+
+renderList();
 </script>
 </body>
 </html>

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>산업위생국 QR 스캐너</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+* { box-sizing: border-box; }
+body {
+  font-family: system-ui, sans-serif;
+  background: #eef3f5;
+  margin: 0;
+  padding: 16px;
+  color: #172b35;
+}
+main {
+  max-width: 480px;
+  margin: auto;
+  background: white;
+  padding: 20px;
+  border-radius: 16px;
+}
+h1 { font-size: 23px; }
+small { color: #52636a; }
+button {
+  width: 100%;
+  padding: 15px;
+  margin: 6px 0;
+  border: 0;
+  border-radius: 9px;
+  background: #176b54;
+  color: white;
+  font-size: 17px;
+  font-weight: bold;
+}
+button:disabled { opacity: 0.5; }
+#stop { background: #64748b; }
+#reader {
+  width: 100%;
+  margin-top: 12px;
+}
+#status {
+  padding: 14px;
+  background: #edf5f1;
+  border-radius: 9px;
+}
+li {
+  padding: 12px;
+  border-bottom: 1px solid #ddd;
+}
+</style>
+</head>
+<body>
+<main>
+<small>측정장비 관리시스템</small>
+<h1>QR 연속 스캐너</h1>
+<p>카메라 작동 시험용</p>
+
+<button id="start">카메라 시작</button>
+<button id="stop" disabled>카메라 종료</button>
+
+<div id="reader"></div>
+<p id="status">카메라 시작 버튼을 눌러 주세요.</p>
+
+<h2>인식 완료: <span id="count">0</span>대</h2>
+<ol id="history"></ol>
+
+<button id="reset">인식 목록 초기화</button>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const scanned = new Set();
+let scanner = null;
+
+function onScan(text) {
+  let id;
+
+  try {
+    const url = new URL(text);
+    id = url.searchParams.get("id");
+
+    if (
+      url.origin !== "https://script.google.com" ||
+      !/^\/macros\/s\/[^/]+\/exec$/.test(url.pathname) ||
+      !/^[PN]-(00[1-9]|01[0-9]|020)$/.test(id || "")
+    ) {
+      throw new Error();
+    }
+  } catch {
+    $("status").textContent = "장비 QR코드가 아닙니다.";
+    return;
+  }
+
+  if (scanned.has(id)) return;
+
+  scanned.add(id);
+  $("count").textContent = scanned.size;
+  $("status").textContent = id + " 인식 성공!";
+
+  const li = document.createElement("li");
+  li.textContent = id + " - 인식 완료";
+  $("history").prepend(li);
+
+  if (navigator.vibrate) navigator.vibrate(150);
+}
+
+$("start").onclick = async () => {
+  $("start").disabled = true;
+
+  try {
+    if (typeof Html5Qrcode === "undefined") {
+      throw new Error("QR 라이브러리를 불러오지 못했습니다.");
+    }
+
+    scanner = new Html5Qrcode("reader");
+
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: { width: 200, height: 200 }
+      },
+      onScan,
+      () => {}
+    );
+
+    $("stop").disabled = false;
+    $("status").textContent = "장비 QR코드를 비춰 주세요.";
+
+  } catch (e) {
+    $("status").textContent = "카메라 오류: " + e;
+    $("start").disabled = false;
+  }
+};
+
+$("stop").onclick = async () => {
+  $("stop").disabled = true;
+
+  try {
+    await scanner.stop();
+    scanner.clear();
+    scanner = null;
+    $("start").disabled = false;
+    $("status").textContent = "카메라가 종료되었습니다.";
+  } catch (e) {
+    $("status").textContent = "종료 오류: " + e;
+    $("stop").disabled = false;
+  }
+};
+
+$("reset").onclick = () => {
+  scanned.clear();
+  $("history").textContent = "";
+  $("count").textContent = "0";
+  $("status").textContent = "인식 목록이 초기화되었습니다.";
+};
+</script>
+</body>
+</html>
